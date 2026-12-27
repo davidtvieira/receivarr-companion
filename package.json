@@ -1,0 +1,17 @@
+{
+  "name": "receivarr-companion",
+  "version": "0.1.0-beta",
+  "description": "Optional server beside Dispatcharr for the Receivarr apps: recordings per viewer, synced settings, programme pictures.",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dispatcharr": "0.35.x",
+  "license": "MIT"
+}

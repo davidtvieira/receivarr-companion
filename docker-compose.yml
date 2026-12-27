@@ -1,0 +1,18 @@
+# Best added to Dispatcharr's own compose file; see the README.
+services:
+  companion:
+    image: ghcr.io/davidtvieira/receivarr-companion:latest
+    # build: .    # or build it from this folder
+    restart: unless-stopped
+    ports:
+      - "8998:8998"
+    environment:
+      DISPATCHARR_URL: http://192.168.1.10:9191
+      # Every setting is in .env.example. For example:
+      # RECORDINGS_DIR: /recordings                # to show the storage in use
+    volumes:
+      - companion-data:/data
+      # - /path/to/dispatcharr/recordings:/recordings:ro
+
+volumes:
+  companion-data:

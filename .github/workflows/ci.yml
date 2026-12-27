@@ -1,0 +1,23 @@
+name: CI
+# Pull requests only: pushes to main are tested by release.yml before it publishes.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency: # a newer push to the pull request replaces the run
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: docker build .
