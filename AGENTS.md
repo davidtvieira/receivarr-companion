@@ -236,7 +236,7 @@ It is meant for a home network or a VPN, not for the open internet. Dispatcharr 
 |---|---|---|
 | `.github/workflows/ci.yml` | Pull requests | Tests, Docker build |
 | `.github/workflows/dev.yml` | Code pushed to `dev` | Publishes the image `:dev` |
-| `.github/workflows/release.yml` | Code pushed to `main` | Publishes the next version and `:latest`. **People who update get it** |
+| `.github/workflows/release.yml` | Code pushed to `main` | Publishes the next version and `:latest`. It was tested in the pull request. **People who update get it** |
 
 Changes to only `.md` files or `docs/` publish nothing.
 
