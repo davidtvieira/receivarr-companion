@@ -234,8 +234,8 @@ It is meant for a home network or a VPN, not for the open internet. Dispatcharr 
 
 | Workflow | When | What it does |
 |---|---|---|
-| `.github/workflows/ci.yml` | Pull requests | Tests, Docker build |
-| `.github/workflows/dev.yml` | Code pushed to `dev` | Publishes the image `:dev` |
+| `.github/workflows/ci.yml` | Pull requests | Docker build, and the tests if they didn't pass on `dev` for the same commit |
+| `.github/workflows/dev.yml` | Code pushed to `dev` | Tests, then publishes the image `:dev` |
 | `.github/workflows/release.yml` | Code pushed to `main` | Publishes the next version and `:latest`. It was tested in the pull request. **People who update get it** |
 
 Changes to only `.md` files or `docs/` publish nothing.
