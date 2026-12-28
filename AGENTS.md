@@ -230,12 +230,15 @@ It is meant for a home network or a VPN, not for the open internet. Dispatcharr 
 
 1. Start a branch from `dev`: `git switch -c short-name origin/dev`.
 2. Make the change with its tests and documentation.
-3. Open a pull request against **`dev`**.
+3. Push the branch and open a pull request against **`dev`**.
+4. A pull request from `dev` to `main` makes a release.
+
+**Never commit, merge or push to `dev` or `main` yourself, also not on your own machine.** Your local `dev` is only a copy of GitHub's: update it with `git pull` and leave it alone. Every change, however small, goes in through a pull request.
 
 | Workflow | When | What it does |
 |---|---|---|
-| `.github/workflows/ci.yml` | Pull requests | Docker build, and the tests if they didn't pass on `dev` for the same commit |
-| `.github/workflows/dev.yml` | Code pushed to `dev` | Tests, then publishes the image `:dev` |
+| `.github/workflows/ci.yml` | Pull requests | To `dev`: the unit tests. To `main`: the Docker build too |
+| `.github/workflows/dev.yml` | Code pushed to `dev` | Publishes the image `:dev` |
 | `.github/workflows/release.yml` | Code pushed to `main` | Publishes the next version and `:latest`. It was tested in the pull request. **People who update get it** |
 
 Changes to only `.md` files or `docs/` publish nothing.
@@ -245,9 +248,10 @@ Changes to only `.md` files or `docs/` publish nothing.
 | Where | What runs |
 |---|---|
 | Your own branch, on your machine | Only the tests of what you changed: `node --test test/outside.test.js` |
-| A push to `dev`, on GitHub | All unit tests, then the image `:dev` |
-| The pull request to `main`, on GitHub | Everything: the Docker build, and the tests of `dev` unless they passed on that same commit |
-| After the merge to `main` | No tests. It publishes |
+| The pull request to `dev` | All unit tests |
+| After the merge to `dev` | The image `:dev`, without tests |
+| The pull request to `main` | All unit tests and the Docker build |
+| After the merge to `main` | The release, without tests |
 
 ### Commit messages
 
