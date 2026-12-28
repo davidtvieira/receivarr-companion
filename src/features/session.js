@@ -4,8 +4,8 @@
 // or { token: null } (no web login; `retry` when Dispatcharr is rate-limiting logins). The token then identifies the
 // viewer on the other routes.
 const { api } = require('../dispatcharr/api');
-const { login, throttled } = require('../dispatcharr/auth');
-const { validLogin } = require('../dispatcharr/xtream');
+const { login, throttled, waiting } = require('../dispatcharr/auth');
+const { checkLogin } = require('../dispatcharr/xtream');
 const { json, readBody } = require('../http/respond');
 const { accountOf } = require('../viewers/account');
 const { dvrOf } = require('../viewers/access');
@@ -14,8 +14,9 @@ const sessions = require('../viewers/sessions');
 async function start(req, res) {
   const { u, p } = await readBody(req);
   // The XC password is what signs in: a login still open here must not outlive it.
-  if (!u || !p || !(await validLogin(u, p))) return json(res, 200, { token: null, retry: throttled() });
-  if (!(await login(u, p))) return json(res, 200, { token: null, retry: throttled() });
+  const right = u && p ? await checkLogin(u, p, req.socket.remoteAddress) : 'bad';
+  if (right !== 'good') return json(res, 200, { token: null, retry: right !== 'bad' || throttled() });
+  if (!(await login(u, p))) return json(res, 200, { token: null, retry: throttled() || waiting(u, p) });
   const me = await api({ u, p }, '/api/accounts/users/me/');
   if (!me) return json(res, 200, { token: null });
   const level = +me.user_level || 0;

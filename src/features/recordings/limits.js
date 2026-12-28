@@ -29,4 +29,16 @@ async function overLimit(user, from, end) {
     : `Only ${max} recordings at a time, and that many already overlap this programme.` } };
 }
 
-module.exports = { overLimit };
+// name ('' when the limit is everyone's together) -> the last one asked for
+const queues = new Map();
+/** Runs `work` once what was asked for before it, and counts against the same limit, is done. */
+function inTurn(user, work) {
+  const key = personal ? user.u : '';
+  const mine = (queues.get(key) || Promise.resolve()).then(work, work);
+  queues.set(key, mine);
+  const over = () => { if (queues.get(key) === mine) queues.delete(key); };
+  mine.then(over, over);
+  return mine;
+}
+
+module.exports = { overLimit, inTurn };

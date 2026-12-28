@@ -1,8 +1,8 @@
 // Dispatcharr's recordings as the signed-in viewer: the list, scheduling, stop and delete.
 const { api, rows } = require('../../dispatcharr/api');
 const { json, readBody } = require('../../http/respond');
-const { overLimit } = require('./limits');
-const { mayHave } = require('./ownership');
+const { overLimit, inTurn } = require('./limits');
+const { mayHave, forgetSeen } = require('./ownership');
 const { shape } = require('./shape');
 const { storage, forget, fullMessage } = require('./storage');
 
@@ -28,15 +28,22 @@ async function schedule(req, res, { user }) {
     console.warn(`REC schedule refused: ${JSON.stringify({ channelId: b.channelId, start: b.start, end: b.end, from: b.from })}`);
     return json(res, 400, { error: 'Bad programme' });
   }
-  const iso = (t) => new Date(t).toISOString();
   const from = +b.from > start && +b.from < end ? +b.from : start;
-  const over = await overLimit(user, from, end);
+  // One after another: two asked for at once would both find the last place free.
+  const { over, made } = await inTurn(user, async () => {
+    const no = await overLimit(user, from, end);
+    return no ? { over: no } : { made: await book(user, b, { start, end, from }) };
+  });
   if (over) return json(res, over.status, over.body);
-  const made = await api(user, '/api/channels/recordings/', { method: 'POST', body: {
+  return made ? json(res, 200, shape(made, user)) : json(res, 502, { error: 'The server refused the recording' });
+}
+
+function book(user, b, { start, end, from }) {
+  const iso = (t) => new Date(t).toISOString();
+  return api(user, '/api/channels/recordings/', { method: 'POST', body: {
     channel: +b.channelId, start_time: iso(from), end_time: iso(end),
     custom_properties: { started_by: user.u, program: { title: String(b.title || '').slice(0, 300), description: String(b.description || '').slice(0, 4000), start_time: iso(start), end_time: iso(end) } },
   } });
-  return made ? json(res, 200, shape(made, user)) : json(res, 502, { error: 'The server refused the recording' });
 }
 
 async function stop(req, res, { user, params }) {
@@ -46,6 +53,7 @@ async function stop(req, res, { user, params }) {
 async function remove(req, res, { user, params }) {
   const result = await api(user, `/api/channels/recordings/${params.id}/`, { method: 'DELETE' });
   forget();
+  if (result) forgetSeen(params.id);
   return done(res, result, 'Could not delete it');
 }
 

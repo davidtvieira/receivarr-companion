@@ -52,7 +52,7 @@ flowchart LR
 | `src/server.js` | Starts it. Stops with a clear reason if there is no Dispatcharr |
 | `src/app.js` | Joins the routes of all features |
 | `src/config.js`, `src/env.js` | Settings, from the environment or `.env` |
-| `src/http/` | Router, JSON in and out, the "signed in only" guard |
+| `src/http/` | Router, JSON in and out, the "signed in only" guard, wrong passwords counted (`attempts.js`), asking the rest of the web (`outside.js`) |
 | `src/dispatcharr/` | `auth.js` (tokens), `api.js` (calls), `xtream.js` (is this login right?), `check.js` |
 | `src/viewers/` | `sessions.js`, `access.js` (what they may do), `account.js` |
 | `src/features/` | One file or folder per feature |
@@ -69,7 +69,7 @@ flowchart LR
 
 1. **Sign in as rarely as possible.** Dispatcharr allows 3 logins a minute per address, and here every viewer shares one. Tokens are kept and renewed without a new login. Nothing in the background may cause a login: `signedIn()` in `auth.js` says whether there is a token already.
 2. **Passwords stay in memory.** They are never written to disk or to the log. Addresses that hold a password are not logged either.
-3. **Text from the guide is not to be trusted.** Someone else wrote it. An address in it must not reach into the home network (`thumbnails/download.js`).
+3. **Text from the guide is not to be trusted.** Someone else wrote it. An address in it must not reach into the home network (`http/outside.js`).
 4. **Answer, don't fall over.** A feature that fails answers with an error, and the server goes on.
 5. **Old apps keep working.** People update their devices at different times. Add fields, and don't rename or remove them.
 6. **Leave nothing behind.** A viewer nobody has seen for 48 hours is forgotten, and old pictures are deleted.
@@ -88,6 +88,8 @@ The XC password is the one for players, and the only one that signs a viewer in.
 - A right XC login is remembered for 10 minutes, and for up to 12 hours while Dispatcharr doesn't answer.
 - A session lasts 12 hours, in memory. Restarting ends it, and the apps ask for a new one by themselves.
 - A session's password is checked again every 10 minutes, so a changed one ends it.
+- After 20 wrong passwords from one address, or 10 for one name, in 5 minutes, no unknown login is checked for a while: 429, or `retry: true` from `/session`. A login that was right before still gets in, because everyone who uses the web app comes from its server's address.
+- A login that Dispatcharr refuses is asked about at most twice a minute, so one person can't use up the 3 a minute that everybody shares.
 
 Dispatcharr's levels: **Streamer** (0) has no recordings, **Standard** (1) has what `dvr_access` says (`none`, `view` or `manage`, else `view`), and **Admin** (10) can do everything.
 
@@ -142,8 +144,8 @@ Dispatcharr records. The companion decides who sees what, and keeps the limits.
 | `file.js` | Passes the file on |
 
 - **Whose it is:** the companion writes `started_by` into the recording in Dispatcharr. A viewer sees their own and an admin sees all. Someone else's answers 404, as if it weren't there.
-- **Rules** have no such place in Dispatcharr, so their owners are in `DATA_DIR/series.json`. If two people ask for the same one, it is recorded once, and stopping it stops it only for the person who asked.
-- **Limits:** `MAX_CONCURRENT_RECORDINGS=account` uses each viewer's own stream limit. A number is for everyone together. Rules are not limited here.
+- **Rules** have no such place in Dispatcharr, so their owners are in `DATA_DIR/series.json`, by guide id, title and guide source, which is how Dispatcharr tells rules apart (never by channel). If two people ask for the same one, it is recorded once, and stopping it stops it only for the person who asked.
+- **Limits:** `MAX_CONCURRENT_RECORDINGS=account` uses each viewer's own stream limit. A number is for everyone together. Requests that count against the same limit are handled one after another. Rules are not limited here.
 - **Refusals:** 409 is too many at once, 507 is storage full, 403 is not allowed, 502 is no answer from Dispatcharr. The apps turn the **code** into words, so choose it with care.
 - **Interrupted:** a recording still marked "recording" 30 minutes after its end is shown as interrupted.
 - The MP4 copy that a browser plays is made by the web app's server, not here.
@@ -163,7 +165,7 @@ flowchart LR
 
 - Only pictures of programmes from the last and the next day. What is on now comes first.
 - The guide is read as the viewer, when an app opens, on **Refresh now**, and when Dispatcharr has updated its own. That is checked every 15 minutes, only with a token that already exists. Otherwise it is read every `THUMBNAILS_REFRESH_HOURS`.
-- `download.js` refuses private addresses at every redirect, SVG files (they can carry scripts) and files over 5 MB.
+- `download.js` refuses private addresses at every redirect, by name and by the address the name leads to, SVG files (they can carry scripts) and files over 5 MB.
 - A picture that fails is left alone for a while before it is asked for again.
 - `THUMBNAILS_MAX_MB` limits the space.
 
@@ -189,7 +191,7 @@ The tests start the real server against `test/fake-dispatcharr.js`, which answer
 |---|---|
 | `server.test.js` | Sign-in, synced settings, recordings |
 | `limits.test.js` | How many at once |
-| `thumbnails.test.js` | Pictures, and what may not be fetched |
+| `thumbnails.test.js`, `outside.test.js` | Pictures, and what may not be fetched |
 | `router.test.js` | Routes |
 | `check.test.js` | Finding Dispatcharr at start |
 
@@ -232,9 +234,9 @@ It is meant for a home network or a VPN, not for the open internet. Dispatcharr 
 
 | Workflow | When | What it does |
 |---|---|---|
-| `.github/workflows/ci.yml` | Pull requests | Tests, Docker build |
-| `.github/workflows/dev.yml` | Code pushed to `dev` | Publishes the image `:dev` |
-| `.github/workflows/release.yml` | Code pushed to `main` | Publishes the next version and `:latest`. **People who update get it** |
+| `.github/workflows/ci.yml` | Pull requests | Docker build, and the tests if they didn't pass on `dev` for the same commit |
+| `.github/workflows/dev.yml` | Code pushed to `dev` | Tests, then publishes the image `:dev` |
+| `.github/workflows/release.yml` | Code pushed to `main` | Publishes the next version and `:latest`. It was tested in the pull request. **People who update get it** |
 
 Changes to only `.md` files or `docs/` publish nothing.
 
@@ -252,7 +254,7 @@ Changing a route or an answer means changing the Android and web apps too, with 
 
 - Logging in from background work. A refused password would be tried again and again.
 - Logging an address with a password in it. The guide's address has one.
-- Fetching an address from a request or a guide without `allowed()`.
+- Fetching an address from a guide with `fetch` instead of `http/outside.js`.
 - Reading a whole guide into memory. It can be tens of megabytes; `guide.js` reads it in pieces.
 - Forgetting that Dispatcharr's lists come either whole or in pages. Use `rows()`.
 

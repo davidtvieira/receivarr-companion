@@ -13,6 +13,29 @@ let throttledUntil = 0;   // after a 429: no login attempts until then
 /** Dispatcharr is rate-limiting logins. */
 const throttled = () => Date.now() < throttledUntil;
 
+/** When a "Retry-After" (seconds, or a date) says to come back; 20 s when it says nothing that can be read. */
+function comeBackAt(header) {
+  const seconds = header ? +header : NaN;
+  const at = Number.isFinite(seconds) ? Date.now() + seconds * 1000 : Date.parse(header);
+  return Number.isFinite(at) ? Math.min(at, Date.now() + 3600e3) : Date.now() + 20e3;
+}
+
+// A refused login is asked about twice a minute at most: the 3 a minute are everybody's.
+const refusals = new Map();   // user name + password -> when it was refused, the last times
+const lately = (key) => (refusals.get(key) || []).filter((at) => Date.now() - at < 60e3);
+const skipped = new Set();    // the logins it was too soon to ask about, the last time
+function tooSoon(u, p) {
+  const key = u + '\0' + p, yes = lately(key).length >= 2;
+  if (yes) skipped.add(key); else skipped.delete(key);
+  return yes;
+}
+/** Was this login not asked about just now, because it was refused twice in the last minute? */
+const waiting = (u, p) => skipped.has(u + '\0' + p);
+function refuse(u, p) {
+  for (const key of refusals.keys()) if (!lately(key).length) refusals.delete(key);
+  refusals.set(u + '\0' + p, [...lately(u + '\0' + p), Date.now()]);
+}
+
 const post = (path, body) => fetch(origin + path, {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
 });
@@ -26,15 +49,15 @@ function freshLogin(u, p) {
 }
 
 async function askLogin(u, p) {
-  if (throttled()) return null;
+  if (tooSoon(u, p) || throttled()) return null;
   try {
     const r = await post('/api/accounts/token/', { username: u, password: p });
     if (r.status === 429) {
-      throttledUntil = Date.now() + (+(r.headers.get('retry-after') || 20)) * 1000;
+      throttledUntil = comeBackAt(r.headers.get('retry-after'));
       console.warn(`Dispatcharr login rate limit hit (as ${u}); waiting`);
       return null;
     }
-    if (!r.ok) { tokens.delete(u); return null; }
+    if (!r.ok) { if (r.status === 401) refuse(u, p); tokens.delete(u); return null; }
     const j = await r.json();
     const now = Date.now();
     tokens.set(u, { p, access: j.access, at: now, refresh: j.refresh, rat: now });
@@ -71,4 +94,4 @@ const signedIn = (u, p) => { const t = tokens.get(u); return !!t && t.p === p &&
 /** The access token for a viewer ({ u, p }). */
 const bearer = (user) => login(user.u, user.p);
 
-module.exports = { login, bearer, throttled, signedIn };
+module.exports = { login, bearer, throttled, signedIn, waiting, comeBackAt };
