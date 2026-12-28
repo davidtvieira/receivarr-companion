@@ -192,8 +192,9 @@ test('a login Dispatcharr refuses is not asked about over and over', async () =>
   const before = asked();
   const open = async () => (await post('/session', { u: 'gil', p: 'secret' })).json();
   assert.deepEqual(await open(), { token: null, retry: false });
-  assert.deepEqual(await open(), { token: null, retry: true });
-  await open(); await open();
+  assert.deepEqual(await open(), { token: null, retry: false });
+  assert.deepEqual(await open(), { token: null, retry: true });   // no answer this time: Dispatcharr wasn't asked
+  await open();
   assert.equal(asked() - before, 2);
   dispatcharr.webPassword = undefined;
   assert.ok((await signIn()).token);   // somebody else signs in as ever

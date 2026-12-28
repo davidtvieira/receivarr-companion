@@ -23,8 +23,14 @@ function comeBackAt(header) {
 // A refused login is asked about twice a minute at most: the 3 a minute are everybody's.
 const refusals = new Map();   // user name + password -> when it was refused, the last times
 const lately = (key) => (refusals.get(key) || []).filter((at) => Date.now() - at < 60e3);
-/** This login was refused too often in the last minute to be tried again yet. */
-const waiting = (u, p) => lately(u + '\0' + p).length >= 2;
+const skipped = new Set();    // the logins it was too soon to ask about, the last time
+function tooSoon(u, p) {
+  const key = u + '\0' + p, yes = lately(key).length >= 2;
+  if (yes) skipped.add(key); else skipped.delete(key);
+  return yes;
+}
+/** Was this login not asked about just now, because it was refused twice in the last minute? */
+const waiting = (u, p) => skipped.has(u + '\0' + p);
 function refuse(u, p) {
   for (const key of refusals.keys()) if (!lately(key).length) refusals.delete(key);
   refusals.set(u + '\0' + p, [...lately(u + '\0' + p), Date.now()]);
@@ -43,7 +49,7 @@ function freshLogin(u, p) {
 }
 
 async function askLogin(u, p) {
-  if (throttled() || waiting(u, p)) return null;
+  if (tooSoon(u, p) || throttled()) return null;
   try {
     const r = await post('/api/accounts/token/', { username: u, password: p });
     if (r.status === 429) {
