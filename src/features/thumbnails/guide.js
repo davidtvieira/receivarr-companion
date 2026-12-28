@@ -7,6 +7,7 @@ const { signedIn } = require('../../dispatcharr/auth');
 const { config } = require('../../config');
 
 const GUIDE_MS = config.thumbnails.refreshMs, ASKED_MS = 60e3, AGAIN_MS = 10 * 60e3, FORGET_MS = 48 * 3600e3, DAY = 24 * 3600e3;
+const LARGEST = 1e6, WHOLE = 1e9;   // characters of one programme, bytes of a guide: more is no guide
 const viewers = new Map();   // name -> { p, at: when the guide was read, seen, version: Dispatcharr's guide then,
                             // wait: after a failure, not before }
 
@@ -33,25 +34,31 @@ async function read(u, p, note) {
   if (r.status === 401 || r.status === 403) { await r.body?.cancel(); viewers.delete(u); return; }
   if (!r.ok) throw new Error(`the guide answered ${r.status}`);
   const text = new StringDecoder('utf8');
-  let rest = '';
+  let rest = '', size = 0;
   for await (const part of r.body) {
+    size += part.length;
     rest += text.write(Buffer.from(part));
     let from = 0;
     for (let to; (to = rest.indexOf('</programme>', from)) >= 0; from = to + 12) {
       const start = rest.indexOf('<programme', from);
       if (start >= 0 && start < to) programme(rest.slice(start, to), note);
     }
-    rest = rest.slice(from);
+    // What comes before a programme (the channels, at the top) isn't needed; '<programme' itself may be cut in two.
+    const next = rest.indexOf('<programme', from);
+    rest = next >= 0 ? rest.slice(next) : rest.slice(Math.max(from, rest.length - 10));
+    if (rest.length > LARGEST || size > WHOLE) throw new Error('the guide is too large');
   }
 }
 
-/** An app of this viewer's (whose login is right) said hello. `again`: its guide is read now, unless it was a minute ago. */
+/** An app of this viewer's (whose login is right) said hello. `again`: its guide is read now, unless it was a minute ago.
+ *  True when nobody has read their guide yet. */
 function seen(u, p, again) {
   const v = viewers.get(u);
   if (v?.p === p) {
     v.seen = Date.now();
     if (again && Date.now() - v.at > ASKED_MS) { v.at = 0; v.wait = 0; }
   } else viewers.set(u, { p, at: 0, seen: Date.now() });
+  return !viewers.get(u).at;
 }
 
 /** When Dispatcharr last updated its guides, as one text; null when it doesn't say, 'busy' while it is updating one. Only

@@ -136,6 +136,69 @@ test('"every episode" belongs to who asked for it, admins see all', async () => 
   dispatcharr.level = 10; dispatcharr.dvr = undefined; dispatcharr.rules = [];
 });
 
+test('the same title from another guide source is another rule', async () => {
+  dispatcharr.level = 1; dispatcharr.dvr = 'manage'; dispatcharr.rules = [];
+  const headers = async (u) => ({ authorization: `Bearer ${(await (await post('/session', { u, p: 'secret' })).json()).token}` });
+  const [ana, rui] = [await headers('ana'), await headers('rui')];
+  const stop = async (who, q) => (await fetch(`${base}/rec/series?${new URLSearchParams({ tvg_id: 'one', title: 'Late News', ...q })}`, { method: 'DELETE', headers: who })).status;
+  dispatcharr.channels = [{ id: 2 }, { id: 3 }];
+  assert.equal((await post('/rec/series', { channelId: '3', title: 'Late News' }, ana)).status, 200);
+  assert.equal((await post('/rec/series', { channelId: '2', title: 'Late News' }, rui)).status, 200);
+  assert.equal(dispatcharr.rules.length, 2);
+  assert.equal(await stop(ana, { epg_source_id: 3 }), 404);   // hers is the other one
+  assert.equal(await stop(rui, { epg_source_id: 3 }), 200);
+  assert.deepEqual(dispatcharr.rules.map((r) => r.epg_source_id), [4]);
+  dispatcharr.level = 10; dispatcharr.dvr = undefined; dispatcharr.rules = []; dispatcharr.channels = undefined;
+});
+
+test('two recordings asked for at once do not both get the last place', async () => {
+  const { token } = await signIn();
+  dispatcharr.recordings = []; dispatcharr.keep = true;
+  const start = Date.parse('2099-03-01T10:00:00Z');
+  const book = () => post('/rec/schedule', { channelId: '1', start, end: start + 3600e3, title: 'New' }, { authorization: `Bearer ${token}` });
+  assert.deepEqual((await Promise.all([book(), book(), book()])).map((r) => r.status).sort(), [200, 409, 409]);
+  dispatcharr.recordings = []; dispatcharr.keep = false;
+});
+
+test('a recording without readable times is not called scheduled', () => {
+  const { shape } = require('../src/features/recordings/shape');
+  assert.equal(shape({ id: 1, start_time: 'soon', end_time: null }).status, 'unknown');
+});
+
+test('a request that ends early, or is too long, is let go', async () => {
+  const { readBody } = require('../src/http/respond');
+  const { PassThrough } = require('node:stream');
+  const left = new PassThrough();
+  const read = readBody(left);
+  left.write('{"u":');
+  left.destroy();
+  assert.deepEqual(await read, {});
+  const long = new PassThrough();
+  long.end('x'.repeat(50));
+  assert.deepEqual(await readBody(long, 10), {});
+});
+
+test('a "come back at" is read as seconds or as a date', () => {
+  const { comeBackAt } = require('../src/dispatcharr/auth');
+  const wait = (h) => Math.round((comeBackAt(h) - Date.now()) / 1000);
+  assert.equal(wait('45'), 45);
+  assert.ok(Math.abs(wait(new Date(Date.now() + 90e3).toUTCString()) - 90) <= 1);
+  assert.deepEqual([wait(null), wait('later')], [20, 20]);
+});
+
+test('a login Dispatcharr refuses is not asked about over and over', async () => {
+  dispatcharr.webPassword = 'another';
+  const asked = () => dispatcharr.requests.filter((r) => r.path === '/api/accounts/token/').length;
+  const before = asked();
+  const open = async () => (await post('/session', { u: 'gil', p: 'secret' })).json();
+  assert.deepEqual(await open(), { token: null, retry: false });
+  assert.deepEqual(await open(), { token: null, retry: true });
+  await open(); await open();
+  assert.equal(asked() - before, 2);
+  dispatcharr.webPassword = undefined;
+  assert.ok((await signIn()).token);   // somebody else signs in as ever
+});
+
 test('a changed password stops working within minutes, but not while Dispatcharr is away', async (t) => {
   const open = async (p) => (await post('/profile', { u: 'ana', p })).status;
   assert.equal(await open('secret'), 200);
@@ -150,4 +213,14 @@ test('a changed password stops working within minutes, but not while Dispatcharr
 
 test('serves only its extras: no pages, nothing of Dispatcharr\'s', async () => {
   for (const route of ['/', '/index.html', '/live/ana/secret/1.ts', '/api/core/version/', '/player_api.php']) assert.equal((await get(route)).status, 404, route);
+});
+
+test('after many wrong passwords nobody can go on guessing, and who was right before still gets in', async () => {
+  const open = async (u, p) => (await post('/profile', { u, p })).status;
+  assert.equal(await open('ana', 'secret'), 200);
+  for (let i = 0; i < 10; i++) assert.equal(await open('bob', 'guess' + i), 401);
+  assert.equal(await open('bob', 'secret'), 429);
+  for (let i = 0; i < 10; i++) await open('u' + i, 'guess');
+  assert.equal(await open('new', 'secret'), 429);
+  assert.equal(await open('ana', 'secret'), 200);
 });

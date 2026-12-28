@@ -13,7 +13,7 @@ async function rulesOf(user) {
   const visible = new Set(rows(channels).map((c) => c.id));
   return (rules.rules || []).filter((r) => {
     if (isAdmin(user)) return true;
-    return (!r.channel_id || visible.has(r.channel_id)) && ownersOf(r.tvg_id, r.title).includes(user.u);
+    return (!r.channel_id || visible.has(r.channel_id)) && ownersOf(r.tvg_id, r.title, r.epg_source_id).includes(user.u);
   });
 }
 
@@ -37,7 +37,8 @@ async function add(req, res, { user }) {
   const known = (await api(user, '/api/channels/series-rules/'))?.rules?.some((r) => r.tvg_id === epg.tvg_id && r.title === title && r.channel_id === +b.channelId && r.mode === 'all' && r.title_mode === 'exact');
   const rule = known || await api(user, '/api/channels/series-rules/', { method: 'POST', body: {
     title, title_mode: 'exact', mode: 'all', channel_id: +b.channelId, tvg_id: epg.tvg_id, ...(epg.epg_source ? { epg_source_id: epg.epg_source } : {}) } });
-  if (rule) setOwners(epg.tvg_id, title, [...new Set([...ownersOf(epg.tvg_id, title), user.u])]);
+  const source = epg.epg_source || null;
+  if (rule) setOwners(epg.tvg_id, title, source, [...new Set([...ownersOf(epg.tvg_id, title, source), user.u])]);
   return done(res, rule, 'The server refused the series recording');
 }
 
@@ -47,13 +48,17 @@ async function remove(req, res, { user, url }) {
   const tvgId = url.searchParams.get('tvg_id') || '', title = url.searchParams.get('title') || '', source = url.searchParams.get('epg_source_id');
   const rules = await rulesOf(user);
   if (!rules) return json(res, 502, { error: 'The server did not answer' });
-  if (!rules.some((r) => (r.tvg_id || '') === tvgId && (r.title || r.description || '') === title)) return json(res, 404, { error: 'Not found' });
-  const others = isAdmin(user) ? [] : ownersOf(tvgId, title).filter((name) => name !== user.u);
-  if (others.length) { setOwners(tvgId, title, others); return json(res, 200, { ok: true }); }
+  const same = rules.filter((r) => (r.tvg_id || '') === tvgId && (r.title || r.description || '') === title);
+  // The same title from another guide source is another rule. An app that names none means the only one there is.
+  const rule = same.find((r) => String(r.epg_source_id ?? '') === (source || '')) || (same.length === 1 && (!source || same[0].epg_source_id == null) ? same[0] : null);
+  if (!rule) return json(res, 404, { error: 'Not found' });
+  const from = rule.epg_source_id ?? null;
+  const others = isAdmin(user) ? [] : ownersOf(tvgId, title, from).filter((name) => name !== user.u);
+  if (others.length) { setOwners(tvgId, title, from, others); return json(res, 200, { ok: true }); }
   const q = new URLSearchParams({ tvg_id: tvgId, title });
-  if (source) q.set('epg_source_id', source);
+  if (from != null) q.set('epg_source_id', from);
   const gone = await api(user, '/api/channels/series-rules/?' + q, { method: 'DELETE' });
-  if (gone) setOwners(tvgId, title, []);
+  if (gone) setOwners(tvgId, title, from, []);
   return done(res, gone, 'The server refused');
 }
 

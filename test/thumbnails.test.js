@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { Readable } = require('node:stream');
 
 const HOUR = 3600e3, asked = [];
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
@@ -31,14 +32,14 @@ before(async () => {
   });
   home = `http://127.0.0.1:${await listen(dispatcharr)}`;
   // Stands in for the rest of the web: only what is on this machine is really asked.
-  const real = globalThis.fetch;
-  globalThis.fetch = async (to, options) => {
+  const outside = require('../src/http/outside'), real = outside.get;
+  outside.get = async (to, options) => {
     const url = new URL(to);
     if (url.hostname === '127.0.0.1') return real(to, options);
-    if (webDown) throw new TypeError('fetch failed');
+    if (webDown) throw new Error('no answer');
     asked.push(url.pathname);
-    if (url.pathname === '/away.jpg') return new Response(null, { status: 302, headers: { location: 'http://192.168.1.1/x.jpg' } });
-    return new Response('PIC ' + url.pathname, { headers: { 'content-type': url.pathname.endsWith('.html') ? 'text/html' : 'image/jpeg' } });
+    if (url.pathname === '/away.jpg') return { status: 302, headers: { location: 'http://192.168.1.1/x.jpg' }, body: Readable.from([]) };
+    return { status: 200, headers: { 'content-type': url.pathname.endsWith('.html') ? 'text/html' : 'image/jpeg' }, body: Readable.from([Buffer.from('PIC ' + url.pathname)]) };
   };
   Object.assign(process.env, { DISPATCHARR_URL: home, DATA_DIR: dir, THUMBNAILS: 'true', THUMBNAILS_ONLY: 'true' });
   server = http.createServer(require('../src/app').handler);
