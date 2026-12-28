@@ -240,6 +240,15 @@ It is meant for a home network or a VPN, not for the open internet. Dispatcharr 
 
 Changes to only `.md` files or `docs/` publish nothing.
 
+### Which tests run where
+
+| Where | What runs |
+|---|---|
+| Your own branch, on your machine | Only the tests of what you changed: `node --test test/outside.test.js` |
+| A push to `dev`, on GitHub | All unit tests, then the image `:dev` |
+| The pull request to `main`, on GitHub | Everything: the Docker build, and the tests of `dev` unless they passed on that same commit |
+| After the merge to `main` | No tests. It publishes |
+
 ### Commit messages
 
 Every commit, merges too, is written as `type: short description of what is done there`.
@@ -285,5 +294,5 @@ Changing a route or an answer means changing the Android and web apps too, with 
 
 - [ ] The apps still work with the companion switched off, and older apps with this one
 - [ ] No password is written to disk or logged
-- [ ] `npm test` passes
+- [ ] The tests of what you changed pass. GitHub runs the rest
 - [ ] This file, `README.md` and `.env.example` are up to date
