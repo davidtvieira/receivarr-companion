@@ -240,6 +240,23 @@ It is meant for a home network or a VPN, not for the open internet. Dispatcharr 
 
 Changes to only `.md` files or `docs/` publish nothing.
 
+### Commit messages
+
+Every commit, merges too, is written as `type: short description of what is done there`.
+
+| Type | For |
+|---|---|
+| `feat` | Something new for the viewer |
+| `fix` | A bug or a security problem |
+| `refactor` | The same behaviour, better code |
+| `perf` | The same behaviour, faster |
+| `docs` | Only documentation |
+| `test` | Only tests |
+| `ci` | Workflows and publishing |
+| `chore` | Anything else: dependencies, merges |
+
+For example: `fix: recordings with unreadable dates show as unknown`. One kind of change per commit.
+
 ## The other repositories
 
 | Repository | What it uses from here |
