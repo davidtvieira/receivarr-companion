@@ -8,6 +8,7 @@ const { allowed, download } = require('./download');
 const guide = require('./guide');
 
 const DAY = 86400e3, ROUND_MS = 15 * 60e3, RETRY_MS = 30 * 60e3, SOON_MS = 5 * 60e3, AT_ONCE = 2, WAIT_MS = 15000;
+const MOST = 200000, WAITING = 200;   // addresses kept in mind, requests that may wait for a guide at once
 const DIR = path.join(config.dataDir, 'thumbnails'), INDEX = path.join(DIR, 'index.json');
 const { enabled, maxBytes } = config.thumbnails;
 
@@ -38,7 +39,7 @@ function saveIndex() {
 function note(url, s, e) {
   if (!(e > Date.now() - DAY) || !allowed(url)) return;
   const p = known.get(url);
-  if (p) { p.s = Math.min(p.s, s); p.e = Math.max(p.e, e); } else known.set(url, { s, e });
+  if (p) { p.s = Math.min(p.s, s); p.e = Math.max(p.e, e); } else if (known.size < MOST) known.set(url, { s, e });
 }
 
 /** Downloads and saves one known picture; null when it can't be had (not asked again for a while) or there is no room. */
@@ -91,19 +92,23 @@ async function update() {
   } catch (e) { console.error(`Thumbnails: ${e.message}`); }
 }
 
+let newcomer = 0, waiting = 0;   // when somebody new last said hello, and how many wait for their guide
 /** A viewer's app said hello, with a login known to be right. `again`: it asked for everything to be looked at again. */
 function hello(u, p, again) {
   if (!enabled) return;
   if (again) failed.clear();
-  guide.seen(u, p, again);
+  if (guide.seen(u, p, again)) newcomer = Date.now();
   update();
 }
 
 /** The picture at that address: { type, body }, or null when no guide names it or it can't be had. */
 async function find(url) {
   if (!enabled) return null;
-  // Just after signing in the guide may still be on its way.
-  if (!known.has(url) && reading) await Promise.race([reading, new Promise((ok) => { setTimeout(ok, WAIT_MS).unref(); })]);
+  // Just after somebody new signed in, their guide may still be on its way. No other request waits: no sign-in is asked for here.
+  if (!known.has(url) && reading && Date.now() - newcomer < WAIT_MS && waiting < WAITING) {
+    waiting += 1;
+    await Promise.race([reading, new Promise((ok) => { setTimeout(ok, WAIT_MS).unref(); })]).finally(() => { waiting -= 1; });
+  }
   const p = known.get(url);
   if (!p) return null;
   if (!p.type) return fetchOne(url);
