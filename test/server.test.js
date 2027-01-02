@@ -216,6 +216,32 @@ test('serves only its extras: no pages, nothing of Dispatcharr\'s', async () => 
   for (const route of ['/', '/index.html', '/live/ana/secret/1.ts', '/api/core/version/', '/player_api.php']) assert.equal((await get(route)).status, 404, route);
 });
 
+test('wrong passwords from one place do not lock the name out everywhere', async () => {
+  const from = async (ip, u, p) => (await fetch(`${base}/profile`, { method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify({ u, p }) })).status;
+  for (let i = 0; i < 10; i++) assert.equal(await from('203.0.113.1', 'zoe', 'guess' + i), 401);
+  assert.equal(await from('203.0.113.1', 'zoe', 'secret'), 429);
+  assert.equal(await from('203.0.113.2', 'zoe', 'secret'), 200);
+});
+
+test('X-Forwarded-For is believed only from a proxy that is trusted', () => {
+  const { addressOf, networkOf } = require('../src/http/address');
+  const at = (remoteAddress, said) => addressOf({ socket: { remoteAddress }, headers: said ? { 'x-forwarded-for': said } : {} });
+  assert.equal(at('203.0.113.9', '198.51.100.1'), '203.0.113.9');
+  assert.equal(at('::ffff:127.0.0.1', '198.51.100.1'), '198.51.100.1');
+  assert.equal(at('127.0.0.1', '1.1.1.1, 198.51.100.1'), '198.51.100.1');   // the first one is the visitor's own writing
+  assert.deepEqual([at('127.0.0.1'), at('127.0.0.1', 'nonsense')], ['127.0.0.1', '127.0.0.1']);
+  assert.equal(networkOf('2001:db8:1:2::5'), networkOf('2001:db8:1:2:a:b:c:d'));
+  assert.notEqual(networkOf('2001:db8:1:2::5'), networkOf('2001:db8:1:3::5'));
+});
+
+test('the session token is not taken from an address, but for the file older apps open', async () => {
+  const { token } = await signIn();
+  dispatcharr.recordings = [{ id: 1, channel: 1, start_time: '2020-01-01T10:00:00Z', end_time: '2020-01-01T11:00:00Z' }];
+  assert.equal((await get(`/rec/list?t=${token}`)).status, 401);
+  assert.notEqual((await get(`/rec/1/file?t=${token}`)).status, 401);
+  assert.equal((await get('/rec/1/file')).status, 401);
+});
+
 test('after many wrong passwords nobody can go on guessing, and who was right before still gets in', async () => {
   const open = async (u, p) => (await post('/profile', { u, p })).status;
   assert.equal(await open('ana', 'secret'), 200);

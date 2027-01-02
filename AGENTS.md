@@ -52,7 +52,7 @@ flowchart LR
 | `src/server.js` | Starts it. Stops with a clear reason if there is no Dispatcharr |
 | `src/app.js` | Joins the routes of all features |
 | `src/config.js`, `src/env.js` | Settings, from the environment or `.env` |
-| `src/http/` | Router, JSON in and out, the "signed in only" guard, wrong passwords counted (`attempts.js`), asking the rest of the web (`outside.js`) |
+| `src/http/` | Router, JSON in and out, the "signed in only" guard, wrong passwords counted (`attempts.js`), whose request it is (`address.js`), asking the rest of the web (`outside.js`) |
 | `src/dispatcharr/` | `auth.js` (tokens), `api.js` (calls), `xtream.js` (is this login right?), `check.js` |
 | `src/viewers/` | `sessions.js`, `access.js` (what they may do), `account.js` |
 | `src/features/` | One file or folder per feature |
@@ -88,7 +88,9 @@ The XC password is the one for players, and the only one that signs a viewer in.
 - A right XC login is remembered for 10 minutes, and for up to 12 hours while Dispatcharr doesn't answer.
 - A session lasts 12 hours, in memory. Restarting ends it, and the apps ask for a new one by themselves.
 - A session's password is checked again every 10 minutes, so a changed one ends it.
-- After 20 wrong passwords from one address, or 10 for one name, in 5 minutes, no unknown login is checked for a while: 429, or `retry: true` from `/session`. A login that was right before still gets in, because everyone who uses the web app comes from its server's address.
+- After 20 wrong passwords from one address, or 10 from it for one name, in 5 minutes, no unknown login from that address is checked for a while: 429, or `retry: true` from `/session`. **Never count by name alone:** anyone could then lock somebody else out. A login that was right before still gets in, because everyone who uses the web app comes from its server's address.
+- The address is read by `http/address.js`. It believes `X-Forwarded-For` only from this machine and from `TRUSTED_PROXIES`, because anybody can write that header.
+- The token is sent as `Authorization: Bearer`, never in an address, which ends up in logs. Only `/rec/:id/file` still takes `?t=`, for apps up to 0.1.2.
 - A login that Dispatcharr refuses is asked about at most twice a minute, so one person can't use up the 3 a minute that everybody shares.
 
 Dispatcharr's levels: **Streamer** (0) has no recordings, **Standard** (1) has what `dvr_access` says (`none`, `view` or `manage`, else `view`), and **Admin** (10) can do everything.
@@ -200,6 +202,8 @@ The tests start the real server against `test/fake-dispatcharr.js`, which answer
 ### How it is meant to run
 
 Next to Dispatcharr, in the **same compose file**. They start together, and it can use Dispatcharr's VPN by sharing the VPN container's network. With `network_mode: "service:gluetun"`, its port is opened on the VPN container, and Dispatcharr is at `127.0.0.1`. The README has the example.
+
+Outside Docker it answers only this machine until `HOST` says otherwise. The image sets `HOST=0.0.0.0`, because there the opened ports decide. The Node image is pinned to an exact version and digest in the `Dockerfile`: change both together.
 
 It is meant for a home network or a VPN, not for the open internet. Dispatcharr sees every request as coming from the companion.
 
