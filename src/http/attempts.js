@@ -1,11 +1,13 @@
-// Wrong passwords, counted for a few minutes, so nobody can go on guessing. A login that was right before is never held up
-// by them (dispatcharr/xtream.js): several people can come from one address, such as the web app's server.
+// Wrong passwords, counted for a few minutes, so nobody can go on guessing. Always by address, also those for one name:
+// counted by name alone, anyone could lock somebody else out. A login that was right before is never held up by them (dispatcharr/xtream.js): several people can come from one address, such as the web app's server.
+const { networkOf } = require('./address');
+
 const WINDOW_MS = 5 * 60e3, PER_ADDRESS = 20, PER_NAME = 10, MOST = 10000;
-const wrong = new Map();   // 'ip …' or 'name …' -> { count, since }
+const wrong = new Map();   // 'ip …' or 'name … ip …' -> { count, since }
 
-const keys = (ip, name) => [['ip ' + ip, PER_ADDRESS], ['name ' + String(name).slice(0, 200), PER_NAME]];
+const keys = (ip, name) => { const from = 'ip ' + networkOf(ip); return [[from, PER_ADDRESS], [`name ${String(name).slice(0, 200)} ${from}`, PER_NAME]]; };
 
-/** Too many wrong passwords from this address, or for this name? */
+/** Too many wrong passwords from this address, or from it for this name? */
 const held = (ip, name) => keys(ip, name).some(([key, most]) => {
   const w = wrong.get(key);
   return !!w && Date.now() - w.since < WINDOW_MS && w.count >= most;

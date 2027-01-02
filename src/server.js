@@ -11,6 +11,7 @@ const { origin } = config.dispatcharr.url;
 dispatcharrVersion(origin).then((version) => {
   server.listen(config.server.port, config.server.host, () => {
     console.log(`receivarr-companion on ${config.server.host}:${config.server.port} -> Dispatcharr ${version} at ${origin}`);
+    if (/^(127\.|localhost$|::1$)/.test(config.server.host)) console.log('Only this machine can reach it. For other devices, set HOST=0.0.0.0');
   });
 }, (e) => {
   console.error(`No Dispatcharr at ${origin}: ${e.message}. Set DISPATCHARR_URL to your Dispatcharr's address.`);

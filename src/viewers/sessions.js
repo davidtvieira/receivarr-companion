@@ -15,9 +15,9 @@ function open(viewer) {
   return token;
 }
 
-/** The session behind a request ("Authorization: Bearer <token>", or ?t=<token>), or null. */
+/** The session behind a request ("Authorization: Bearer <token>"), or null. Never from the address: those end up in logs. */
 function find(req) {
-  const t = (req.headers.authorization || '').replace(/^Bearer /, '') || new URL(req.url, 'http://x').searchParams.get('t') || '';
+  const t = (req.headers.authorization || '').replace(/^Bearer /, '');
   const s = sessions.get(t);
   if (!s) return null;
   if (s.exp < Date.now()) { sessions.delete(t); return null; }

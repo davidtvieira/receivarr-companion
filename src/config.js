@@ -9,7 +9,13 @@ const maxAtOnce = /^account$/i.test(String(env('MAX_CONCURRENT_RECORDINGS', 'acc
   ? 'account' : Math.max(0, Math.round(num('MAX_CONCURRENT_RECORDINGS', 0)));
 
 const config = Object.freeze({
-  server: Object.freeze({ port: num('PORT', 8998), host: env('HOST', '0.0.0.0') }),
+  server: Object.freeze({
+    port: num('PORT', 8998),
+    /** Who can reach it: only this machine, unless told otherwise (the Docker image is: there the ports opened decide). */
+    host: env('HOST', '127.0.0.1'),
+    /** Proxies whose X-Forwarded-For is believed: addresses or ranges. */
+    trustedProxies: Object.freeze(env('TRUSTED_PROXIES', '').split(/[\s,;]+/).filter(Boolean)),
+  }),
   dispatcharr: Object.freeze({
     url: new URL(env('DISPATCHARR_URL', 'http://127.0.0.1:9191')),
     /** The Dispatcharr releases this build is made for. */

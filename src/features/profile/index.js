@@ -3,6 +3,7 @@
 // channels or searches first in their history.
 // Answers { profile }, 401, or 429 after too many wrong passwords.
 const { checkLogin } = require('../../dispatcharr/xtream');
+const { addressOf } = require('../../http/address');
 const { TOO_MANY } = require('../../http/attempts');
 const { json, readBody } = require('../../http/respond');
 const thumbnails = require('../thumbnails/store');
@@ -10,7 +11,7 @@ const store = require('./store');
 
 async function profile(req, res) {
   const { u, p, set, add } = await readBody(req, 1e6);
-  const right = await checkLogin(u, p, req.socket.remoteAddress);
+  const right = await checkLogin(u, p, addressOf(req));
   if (right === 'held') return json(res, 429, { error: TOO_MANY });
   if (right !== 'good') return json(res, 401, { error: 'login' });
   thumbnails.hello(u, p);

@@ -21,6 +21,13 @@ const ownRecording = (handler) => async (req, res, ctx) => {
   return handler(req, res, ctx);
 };
 
+/** Apps up to 0.1.2 open the file with their token in the address (?t=). Only there, and only until they are gone. */
+const fromOldApps = (handler) => (req, res, ctx) => {
+  const t = ctx.url.searchParams.get('t');
+  if (t && !req.headers.authorization) req.headers.authorization = 'Bearer ' + t;
+  return handler(req, res, ctx);
+};
+
 const NOT_MAKING = 'Your account can watch recordings but not make them';
 
-module.exports = { withDvr, managing, ownRecording, NOT_MAKING };
+module.exports = { withDvr, managing, ownRecording, fromOldApps, NOT_MAKING };

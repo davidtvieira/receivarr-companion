@@ -77,6 +77,8 @@ cp .env.example .env    # set DISPATCHARR_URL
 npm start
 ```
 
+Only this machine can reach it then. For the apps on your other devices, set `HOST=0.0.0.0` in `.env`. Docker needs nothing: the ports you open decide.
+
 ### Connect the apps
 
 Give them its address (port 8998): at setup on Android, and as `COMPANION_URL` for the web app.
@@ -88,7 +90,8 @@ Environment variables, or lines in `.env`. Only `DISPATCHARR_URL` has to be set;
 ```sh
 DISPATCHARR_URL=http://127.0.0.1:9191
 PORT=8998
-HOST=0.0.0.0
+HOST=127.0.0.1                       # only this machine; 0.0.0.0: your other devices too (the Docker image's default)
+TRUSTED_PROXIES=                     # behind a reverse proxy: its address or range
 DATA_DIR=./data                      # synced settings and pictures
 
 THUMBNAILS=true                      # false: don't keep pictures

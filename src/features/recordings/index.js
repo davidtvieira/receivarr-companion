@@ -2,12 +2,12 @@
 // turns the whole thing off). Each viewer sees the recordings they started, admins all; the limits are the companion's.
 //   GET  /rec/list   GET /rec/storage {used, limit}   POST /rec/schedule {channelId,start,end,from?,title,description}
 //   GET  /rec/series   POST /rec/series {channelId,title}   DELETE /rec/series?tvg_id&title&epg_source_id
-//   POST /rec/:id/stop   DELETE /rec/:id   GET /rec/:id/file?t=token (the original; ?download=1 to save it)
+//   POST /rec/:id/stop   DELETE /rec/:id   GET /rec/:id/file (the original; ?download=1 to save it)
 // (The MP4 copy a browser plays is made by the web app's own server.)
 const { config } = require('../../config');
 const dvr = require('./dvr');
 const { file } = require('./file');
-const { withDvr, managing, ownRecording, NOT_MAKING } = require('./guards');
+const { withDvr, managing, ownRecording, fromOldApps, NOT_MAKING } = require('./guards');
 const series = require('./series');
 
 // A fixed path goes before /rec/:id, which would take it.
@@ -21,6 +21,6 @@ module.exports = {
     ['DELETE', '/rec/series', withDvr(managing(NOT_MAKING, series.remove))],
     ['POST', '/rec/:id/stop', withDvr(ownRecording(managing('Not allowed', dvr.stop)))],
     ['DELETE', '/rec/:id', withDvr(ownRecording(managing('Not allowed', dvr.remove)))],
-    ['GET', '/rec/:id/file', withDvr(ownRecording(file))],
+    ['GET', '/rec/:id/file', fromOldApps(withDvr(ownRecording(file)))],
   ],
 };

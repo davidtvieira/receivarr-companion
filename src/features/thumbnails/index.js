@@ -4,6 +4,7 @@
 // POST /refresh {u, p}: "Refresh now" in an app's settings. The viewer's guide is read again and what is missing is
 // downloaded, behind the answer (202, or 401).
 const { checkLogin } = require('../../dispatcharr/xtream');
+const { addressOf } = require('../../http/address');
 const { TOO_MANY } = require('../../http/attempts');
 const { json, readBody } = require('../../http/respond');
 const store = require('./store');
@@ -20,7 +21,7 @@ async function thumbnail(req, res, { url }) {
 
 async function refresh(req, res) {
   const { u, p } = await readBody(req, 1e4);
-  const right = await checkLogin(u, p, req.socket.remoteAddress);
+  const right = await checkLogin(u, p, addressOf(req));
   if (right === 'held') return json(res, 429, { error: TOO_MANY });
   if (right !== 'good') return json(res, 401, { error: 'login' });
   store.hello(u, p, true);
